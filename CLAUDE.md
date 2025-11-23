@@ -200,6 +200,8 @@ Key dependencies:
 ## Active Technologies
 - Rust edition 2024 (nightly toolchain) (001-bootstrap-fewshot)
 - N/A (in-memory optimization, serialized modules via serde) (001-bootstrap-fewshot)
+- Rust 2024 edition (nightly required for some features) (002-gepa-optimizer)
+- N/A (in-memory optimization, results returned in GEPAResult struct) (002-gepa-optimizer)
 
 ## Recent Changes
 - 001-bootstrap-fewshot: Added Rust edition 2024 (nightly toolchain)
