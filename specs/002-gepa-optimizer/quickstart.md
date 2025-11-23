@@ -432,12 +432,22 @@ let trainset = vec![example! { "input": "input" => "value", "output": "output" =
 
 ### Warning: Non-Deterministic Evolution
 
-**Cause**: GEPA uses `rand::thread_rng()` for parent sampling
+**Cause**: GEPA uses `rand::thread_rng()` for parent sampling in ParetoFrontier
 
-**Impact**: Different runs produce different results (but similar quality)
+**Impact**: Different runs produce different results (but similar quality). Evolution trajectories will vary, but final scores should be comparable.
 
-**Workaround**: Accept variability, focus on improvement trends
-**TODO**: Seed parameter planned for future release
+**Example**: Running GEPA twice with identical data:
+- Run 1: Generations 0→5→10: 0.3 → 0.5 → 0.7
+- Run 2: Generations 0→5→10: 0.3 → 0.6 → 0.75 (different path, similar endpoint)
+
+**Workaround**:
+- Accept variability and focus on improvement trends
+- Run multiple trials and take the best result
+- Track average improvement across runs for benchmarking
+
+**Acceptance Criterion (Future)**: When seed parameter is added, "Given seed=42, two GEPA runs with identical trainset MUST produce identical evolution_history"
+
+**Status**: Seed parameter tracked in NFR-001, planned for future release
 
 ---
 

@@ -123,11 +123,12 @@
 - [ ] T054 [US3] Set high num_iterations(100) to ensure budget triggers termination in examples/13-optimize-gepa.rs
 - [ ] T055 [US3] Add budget verification after optimization in examples/13-optimize-gepa.rs: print total_rollouts, verify <= max_rollouts
 - [ ] T056 [US3] Add budget usage analysis in examples/13-optimize-gepa.rs: percentage of budget used, iterations completed
-- [ ] T057 [US3] Implement test_gepa_budget_limits() in gepa_integration_test.rs
+- [ ] T057 [US3] Implement test_gepa_budget_limits() in gepa_integration_test.rs (NOTE: Only tests max_rollouts - max_lm_calls not enforced yet)
 - [ ] T058 [US3] Configure GEPA with max_rollouts(Some(30)) and num_iterations(100) in test_gepa_budget_limits()
-- [ ] T059 [US3] Add assertion in test_gepa_budget_limits(): verify result.total_rollouts <= 30
+- [ ] T059 [US3] Add assertion in test_gepa_budget_limits(): verify result.total_rollouts <= 30 (max_rollouts enforced)
 - [ ] T060 [US3] Add assertion in test_gepa_budget_limits(): verify result.evolution_history.len() < 100 (early termination)
 - [ ] T061 [US3] Add test attribute #[ignore] to test_gepa_budget_limits() (requires API key)
+- [ ] T061b [US3] Add TODO comment in test_gepa_budget_limits(): "max_lm_calls not enforced - tracked for future enhancement"
 - [ ] T062 [P] [US3] Add rustdoc examples to crates/dspy-rs/src/optimizer/gepa.rs showing budget control usage
 - [ ] T063 [P] [US3] Run cargo test --test gepa_integration_test -- --ignored test_gepa_budget_limits to verify
 
@@ -165,10 +166,11 @@
 **Purpose**: Complete integration, documentation, and validation
 
 - [ ] T076 [P] Add comprehensive module-level rustdoc to crates/dspy-rs/src/optimizer/gepa.rs with full usage example
-- [ ] T077 [P] Add rustdoc notes about FeedbackEvaluator requirement in crates/dspy-rs/src/optimizer/gepa.rs
+- [ ] T077 [P] Add **prominent** rustdoc notes about FeedbackEvaluator requirement in crates/dspy-rs/src/optimizer/gepa.rs module-level docs (MUST appear in first paragraph with example showing difference from Evaluator trait)
 - [ ] T078 [P] Add rustdoc cross-references in crates/dspy-rs/src/optimizer/gepa.rs to BootstrapFewShot, MIPROv2, COPRO
 - [ ] T079 [P] Enhance rustdoc in crates/dspy-rs/src/optimizer/pareto.rs with explanation of per-example dominance
 - [ ] T080 [P] Add rustdoc example to crates/dspy-rs/src/optimizer/pareto.rs showing frontier usage
+- [ ] T080a Add validation in compile_with_feedback() for empty trainset: return anyhow::bail!("Training set cannot be empty") before frontier initialization
 - [ ] T081 Validate all examples compile with `cargo build --examples`
 - [ ] T082 Validate all tests compile with `cargo test --tests --no-run`
 - [ ] T083 Run cargo fmt --check on all modified files (examples, tests, src)

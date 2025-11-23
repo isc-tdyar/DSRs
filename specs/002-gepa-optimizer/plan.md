@@ -95,7 +95,7 @@ specs/002-gepa-optimizer/
 ├── quickstart.md        # Phase 1 output (GEPA usage guide)
 ├── contracts/           # Phase 1 output (API signatures)
 │   └── gepa-api.md     # Public API documentation
-└── tasks.md             # Phase 2 output (/speckit.tasks - NOT created yet)
+└── tasks.md             # Phase 2 output (/speckit.tasks - COMPLETE)
 ```
 
 ### Source Code (repository root - existing files)
