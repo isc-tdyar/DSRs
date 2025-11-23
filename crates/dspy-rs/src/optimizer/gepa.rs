@@ -1,13 +1,232 @@
-/// GEPA (Genetic-Pareto) Optimizer Implementation
-///
-/// GEPA is a reflective prompt optimizer that uses:
-/// 1. Rich textual feedback (not just scores)
-/// 2. Pareto-based candidate selection
-/// 3. LLM-driven reflection and mutation
-/// 4. Per-example dominance tracking
-///
-/// Reference: "GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning"
-/// (Agrawal et al., 2025, arxiv:2507.19457)
+//! GEPA (Genetic-Pareto) Optimizer Implementation
+//!
+//! **IMPORTANT**: GEPA requires modules to implement [`FeedbackEvaluator`], not just [`crate::Evaluator`].
+//! [`FeedbackEvaluator`] returns both a numeric score AND textual feedback, which GEPA uses for
+//! LLM-driven reflection to generate improved prompts. Standard [`crate::Evaluator`] only returns
+//! a score, which is insufficient for GEPA's two-stage reflection process.
+//!
+//! ## What is GEPA?
+//!
+//! GEPA is a reflective prompt optimizer that uses evolutionary search with LLM-driven mutations:
+//! 1. **Rich textual feedback** (not just scores) - enables LLM reflection on failures
+//! 2. **Pareto-based candidate selection** - maintains diverse set of non-dominated candidates
+//! 3. **LLM-driven reflection and mutation** - two-stage process: analyze failures → propose improvements
+//! 4. **Per-example dominance tracking** - candidates compete on individual examples, not just averages
+//! 5. **Coverage-weighted sampling** - parents selected proportionally to examples they win on
+//!
+//! Reference: "GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning"
+//! (Agrawal et al., 2025, arxiv:2507.19457)
+//!
+//! ## Basic Usage
+//!
+//! ```rust,no_run
+//! use dspy_rs::{
+//!     ChatAdapter, Example, FeedbackEvaluator, FeedbackMetric, LM, Module,
+//!     Optimizable, Predict, Prediction, Predictor, Signature, configure, example,
+//! };
+//! use dspy_rs::optimizer::GEPA;
+//! use std::collections::HashMap;
+//! use anyhow::Result;
+//! use bon::Builder;
+//!
+//! #[derive(Signature)]
+//! struct QA {
+//!     #[input]
+//!     question: String,
+//!     #[output]
+//!     answer: String,
+//! }
+//!
+//! #[derive(Builder, Optimizable)]
+//! struct QAModule {
+//!     #[parameter]
+//!     predictor: Predict,
+//! }
+//!
+//! impl Module for QAModule {
+//!     async fn forward(&self, inputs: Example) -> Result<Prediction> {
+//!         self.predictor.forward(inputs).await
+//!     }
+//! }
+//!
+//! // CRITICAL: Implement FeedbackEvaluator (not Evaluator)
+//! impl FeedbackEvaluator for QAModule {
+//!     async fn feedback_metric(&self, example: &Example, prediction: &Prediction) -> FeedbackMetric {
+//!         let expected = example.data.get("answer").and_then(|v| v.as_str()).unwrap_or("");
+//!         let predicted = prediction.data.get("answer").and_then(|v| v.as_str()).unwrap_or("");
+//!
+//!         let score = if expected == predicted { 1.0 } else { 0.0 };
+//!
+//!         // Textual feedback enables LLM reflection
+//!         let feedback = format!("Expected: '{}', Got: '{}'", expected, predicted);
+//!
+//!         FeedbackMetric { score, feedback, metadata: HashMap::new() }
+//!     }
+//! }
+//!
+//! # async fn example() -> Result<()> {
+//! // Configure LM
+//! configure(
+//!     LM::builder().model("openai:gpt-4o-mini".to_string()).build().await?,
+//!     ChatAdapter {},
+//! );
+//!
+//! let trainset = vec![
+//!     example! { "question": "input" => "What is 2+2?", "answer": "output" => "4" },
+//!     example! { "question": "input" => "Capital of France?", "answer": "output" => "Paris" },
+//! ];
+//!
+//! let mut module = QAModule::builder().predictor(Predict::new(QA::new())).build();
+//!
+//! // Run GEPA optimization
+//! let optimizer = GEPA::builder()
+//!     .num_iterations(10)
+//!     .minibatch_size(2)
+//!     .track_stats(true)
+//!     .build();
+//!
+//! let result = optimizer.compile_with_feedback(&mut module, trainset).await?;
+//!
+//! println!("Best instruction: {}", result.best_candidate.instruction);
+//! println!("Best score: {:.3}", result.best_candidate.average_score());
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Advanced Usage Patterns
+//!
+//! ### Evolution Tracking
+//!
+//! Monitor score improvements and Pareto frontier diversity over generations:
+//!
+//! ```rust,no_run
+//! # use dspy_rs::optimizer::GEPA;
+//! # async fn example() -> anyhow::Result<()> {
+//! let optimizer = GEPA::builder()
+//!     .num_iterations(20)
+//!     .track_stats(true)  // Enable evolution history
+//!     .build();
+//!
+//! let result = optimizer.compile_with_feedback(&mut module, trainset).await?;
+//!
+//! // Analyze evolution trajectory
+//! for (generation, score) in &result.evolution_history {
+//!     println!("Generation {}: {:.3}", generation, score);
+//! }
+//!
+//! // Analyze Pareto frontier statistics
+//! for (gen, stats) in result.frontier_history.iter().enumerate() {
+//!     println!("Gen {}: {} candidates, {:.2} avg coverage",
+//!         gen, stats.num_candidates, stats.avg_coverage);
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ### Budget-Constrained Optimization
+//!
+//! Limit optimization costs with `max_rollouts`:
+//!
+//! ```rust,no_run
+//! # use dspy_rs::optimizer::GEPA;
+//! # async fn example() -> anyhow::Result<()> {
+//! let optimizer = GEPA::builder()
+//!     .num_iterations(100)  // High iterations
+//!     .maybe_max_rollouts(Some(50))  // But limited budget
+//!     .track_stats(true)
+//!     .build();
+//!
+//! let result = optimizer.compile_with_feedback(&mut module, trainset).await?;
+//!
+//! println!("Total rollouts: {} / 50", result.total_rollouts);
+//! assert!(result.total_rollouts <= 50);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ### Dual-Model Setup (Cost Optimization)
+//!
+//! Use a cheaper model for meta-prompting (reflection/mutation) while keeping
+//! a stronger model for task execution:
+//!
+//! ```rust,no_run
+//! # use dspy_rs::{LM, ChatAdapter, configure};
+//! # use dspy_rs::optimizer::GEPA;
+//! # async fn example() -> anyhow::Result<()> {
+//! // Task model (global config) - stronger model
+//! configure(
+//!     LM::builder().model("openai:gpt-4o".to_string()).build().await?,
+//!     ChatAdapter {},
+//! );
+//!
+//! // Meta-prompting model - cheaper model for reflection/mutation
+//! let prompt_model = LM::builder()
+//!     .model("openai:gpt-4o-mini".to_string())
+//!     .build()
+//!     .await?;
+//!
+//! let optimizer = GEPA::builder()
+//!     .maybe_prompt_model(Some(prompt_model))
+//!     .num_iterations(10)
+//!     .build();
+//!
+//! let result = optimizer.compile_with_feedback(&mut module, trainset).await?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## How GEPA Works
+//!
+//! 1. **Initialize**: Create initial candidate from module's current instruction
+//! 2. **Evaluate**: Run candidate on minibatch, collect scores + textual feedback
+//! 3. **Select Parent**: Sample from Pareto frontier (proportional to coverage)
+//! 4. **Reflect**: LLM analyzes failed traces and identifies weaknesses
+//! 5. **Mutate**: LLM proposes improved instruction based on reflection
+//! 6. **Iterate**: Repeat until budget exhausted or convergence
+//! 7. **Return**: Best candidate by average score
+//!
+//! ## FeedbackEvaluator vs Evaluator
+//!
+//! **Standard Evaluator** (used by BootstrapFewShot, COPRO):
+//! ```rust,ignore
+//! async fn evaluate(&self, example: &Example, prediction: &Prediction) -> f32 {
+//!     // Returns only a numeric score
+//!     if predicted == expected { 1.0 } else { 0.0 }
+//! }
+//! ```
+//!
+//! **FeedbackEvaluator** (required by GEPA):
+//! ```rust,ignore
+//! async fn feedback_metric(&self, example: &Example, prediction: &Prediction) -> FeedbackMetric {
+//!     // Returns score + textual feedback for LLM reflection
+//!     FeedbackMetric {
+//!         score: if predicted == expected { 1.0 } else { 0.0 },
+//!         feedback: format!("Expected '{}', got '{}'", expected, predicted),
+//!         metadata: HashMap::new(),
+//!     }
+//! }
+//! ```
+//!
+//! ## Configuration Parameters
+//!
+//! - `num_iterations`: Maximum number of evolution iterations (default: 20)
+//! - `minibatch_size`: Examples per evaluation (default: 25)
+//! - `num_trials`: Candidate evaluations per iteration (default: 10)
+//! - `temperature`: LLM sampling temperature for mutations (default: 1.0)
+//! - `max_rollouts`: Budget limit on total candidate evaluations (optional)
+//! - `max_lm_calls`: Budget limit on LM calls (optional, not currently enforced)
+//! - `prompt_model`: Separate LM for meta-prompting (optional)
+//! - `valset`: Validation set for candidate selection (optional)
+//! - `track_stats`: Enable evolution/frontier history tracking (default: true)
+//!
+//! ## Comparison with Other Optimizers
+//!
+//! - **BootstrapFewShot**: Demonstrates successful examples, doesn't modify instructions
+//! - **COPRO**: Iterative refinement with breadth-first search, uses numeric scores
+//! - **MIPROv2**: Instruction generation with best practices, uses numeric scores
+//! - **GEPA**: Evolutionary search with LLM reflection, requires textual feedback
+//!
+//! See also: [`ParetoFrontier`](super::pareto::ParetoFrontier) for frontier management details
 use anyhow::{Context, Result};
 use bon::Builder;
 use serde::{Deserialize, Serialize};
@@ -390,6 +609,11 @@ impl GEPA {
     where
         M: Module + Optimizable + FeedbackEvaluator,
     {
+        // Validate trainset is not empty
+        if trainset.is_empty() {
+            anyhow::bail!("Training set cannot be empty");
+        }
+
         println!("GEPA: Starting reflective prompt optimization");
         println!("  Iterations: {}", self.num_iterations);
         println!("  Minibatch size: {}", self.minibatch_size);
