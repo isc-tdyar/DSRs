@@ -1,9 +1,119 @@
+//! Pareto Frontier Management for GEPA Optimizer
+//!
+//! This module implements **per-example dominance tracking** and **coverage-weighted sampling**
+//! for the GEPA optimizer's Pareto frontier, as described in the GEPA paper.
+//!
+//! ## What is Per-Example Dominance?
+//!
+//! Unlike traditional optimization that selects candidates based on average scores,
+//! GEPA's Pareto frontier tracks which candidate achieves the **highest score on each
+//! individual example**. A candidate makes it onto the frontier if it wins on at least
+//! one example, even if its average score is lower than other candidates.
+//!
+//! **Benefits**:
+//! - **Diversity**: Maintains candidates specialized for different example types
+//! - **Exploration**: Prevents premature convergence to local optima
+//! - **Robustness**: Ensures coverage across different failure modes
+//!
+//! ## Coverage-Weighted Sampling
+//!
+//! When selecting parents for mutation, candidates are sampled **proportionally to the
+//! number of examples they win on** (their "coverage"). This balances exploration
+//! (trying diverse approaches) and exploitation (refining successful ones).
+//!
+//! ## Example
+//!
+//! ```rust
+//! use dspy_rs::optimizer::pareto::ParetoFrontier;
+//! use dspy_rs::optimizer::gepa::GEPACandidate;
+//!
+//! let mut frontier = ParetoFrontier::new();
+//!
+//! // Candidate A: Great on example 0, poor on example 1
+//! let candidate_a = GEPACandidate {
+//!     id: 0,
+//!     instruction: "Be concise".to_string(),
+//!     module_name: "test".to_string(),
+//!     example_scores: vec![1.0, 0.3],
+//!     parent_id: None,
+//!     generation: 0,
+//! };
+//! let added = frontier.add_candidate(candidate_a, &[1.0, 0.3]);
+//! assert!(added, "Should add first candidate");
+//!
+//! // Candidate B: Poor on example 0, great on example 1
+//! let candidate_b = GEPACandidate {
+//!     id: 1,
+//!     instruction: "Be detailed".to_string(),
+//!     module_name: "test".to_string(),
+//!     example_scores: vec![0.2, 0.9],
+//!     parent_id: None,
+//!     generation: 0,
+//! };
+//! let added = frontier.add_candidate(candidate_b, &[0.2, 0.9]);
+//! assert!(added, "Should add B - wins on example 1");
+//!
+//! // Both candidates remain on frontier (each wins on 1 example)
+//! assert_eq!(frontier.len(), 2);
+//!
+//! // Candidate C: Mediocre on both examples
+//! let candidate_c = GEPACandidate {
+//!     id: 2,
+//!     instruction: "Be balanced".to_string(),
+//!     module_name: "test".to_string(),
+//!     example_scores: vec![0.6, 0.6],
+//!     parent_id: None,
+//!     generation: 0,
+//! };
+//! let added = frontier.add_candidate(candidate_c, &[0.6, 0.6]);
+//! assert!(!added, "Should NOT add C - dominated on both examples");
+//!
+//! // Frontier still has 2 candidates (A and B)
+//! assert_eq!(frontier.len(), 2);
+//!
+//! // Get best candidate by average score
+//! let best = frontier.best_by_average();
+//! assert!(best.is_some());
+//!
+//! // Sample with coverage-weighted probability
+//! let sampled = frontier.sample_proportional_to_coverage();
+//! assert!(sampled.is_some());
+//! ```
+//!
+//! ## When to Use ParetoFrontier
+//!
+//! Use [`ParetoFrontier`] when:
+//! - Your evaluation set has diverse examples requiring different strategies
+//! - You want to maintain multiple specialized candidates rather than one generalist
+//! - You're optimizing for robustness across different inputs
+//!
+//! **Not appropriate when**:
+//! - You only care about average performance
+//! - Your examples are all very similar
+//! - You want the simplest possible optimizer
+//!
+//! ## Statistics Tracking
+//!
+//! [`ParetoStatistics`] captures frontier metrics at each generation:
+//! - `num_candidates`: Total candidates on frontier
+//! - `avg_coverage`: Average examples won per candidate
+//! - `num_examples_covered`: Total examples with at least one good candidate
+//!
+//! ```rust
+//! use dspy_rs::optimizer::pareto::ParetoFrontier;
+//!
+//! let frontier = ParetoFrontier::new();
+//! // ... add candidates ...
+//!
+//! let stats = frontier.statistics();
+//! println!("Frontier diversity: {} candidates", stats.num_candidates);
+//! println!("Average coverage: {:.2} examples/candidate", stats.avg_coverage);
+//! ```
+//!
+//! See also: [`GEPA`](super::gepa::GEPA) for the optimizer that uses this frontier
+
 use rand::Rng;
 use serde::{Deserialize, Serialize};
-/// Pareto frontier management for GEPA optimizer
-///
-/// Implements per-example dominance tracking and coverage-weighted sampling
-/// as described in the GEPA paper.
 use std::collections::{HashMap, HashSet};
 
 use crate::optimizer::gepa::GEPACandidate;

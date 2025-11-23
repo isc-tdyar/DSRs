@@ -28,3 +28,14 @@ target/
 /scripts
 .vscode
 .cargo
+
+# Universal ignores
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*.log
+
+# Rust profiling
+*.prof*
+*.rlib
