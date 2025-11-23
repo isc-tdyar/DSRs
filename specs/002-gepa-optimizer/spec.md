@@ -1,6 +1,6 @@
 # Feature Specification: GEPA Optimizer Documentation & Examples
 
-**Feature Branch**: `001-gepa-optimizer`
+**Feature Branch**: `002-gepa-optimizer`
 **Created**: 2025-11-23
 **Status**: Documentation Phase (Implementation Already Complete)
 **Input**: User description: "implement GEPA optimization algorithm based on the DSPy codebase"
