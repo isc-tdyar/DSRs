@@ -75,4 +75,8 @@ impl Optimizable for Predict {
         let _ = self.signature.update_instruction(instruction);
         Ok(())
     }
+
+    fn update_signature_demos(&mut self, demos: Vec<Example>) -> anyhow::Result<()> {
+        self.signature.set_demos(demos)
+    }
 }

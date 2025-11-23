@@ -63,4 +63,8 @@ pub trait Optimizable {
     fn update_signature_instruction(&mut self, instruction: String) -> anyhow::Result<()> {
         todo!()
     }
+
+    fn update_signature_demos(&mut self, demos: Vec<Example>) -> anyhow::Result<()> {
+        todo!()
+    }
 }

@@ -103,6 +103,23 @@ impl Trace {
 
         result
     }
+
+    /// Converts the trace into a demonstration (Example) by merging inputs and outputs
+    pub fn to_demo(&self) -> Example {
+        let mut merged_data = self.inputs.data.clone();
+        merged_data.extend(self.outputs.data.clone());
+
+        Example::new(
+            merged_data,
+            self.inputs.input_keys.clone(),
+            self.inputs.output_keys.clone(),
+        )
+    }
+
+    /// Checks if the trace is successful based on a threshold
+    pub fn is_successful(&self, threshold: f32) -> bool {
+        self.score.is_some_and(|s| s >= threshold)
+    }
 }
 
 /// Represents a candidate prompt with its associated examples and score

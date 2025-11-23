@@ -1,8 +1,12 @@
+pub mod bootstrap;
+pub mod bootstrap_random_search;
 pub mod copro;
 pub mod gepa;
 pub mod mipro;
 pub mod pareto;
 
+pub use bootstrap::*;
+pub use bootstrap_random_search::*;
 pub use copro::*;
 pub use gepa::*;
 pub use mipro::*;
